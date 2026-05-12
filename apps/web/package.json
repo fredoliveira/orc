@@ -1,0 +1,12 @@
+{
+  "name": "@orc/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo 'web app scaffolded in M3'",
+    "build": "echo 'web app scaffolded in M3'",
+    "typecheck": "echo 'web app scaffolded in M3'",
+    "test": "echo 'web app scaffolded in M3'"
+  }
+}
