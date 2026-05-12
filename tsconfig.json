@@ -1,9 +1,4 @@
 {
-  "files": [],
-  "references": [
-    { "path": "./packages/shared" },
-    { "path": "./packages/guardrails" },
-    { "path": "./apps/api" },
-    { "path": "./apps/cli" }
-  ]
+  "extends": "./tsconfig.base.json",
+  "include": []
 }

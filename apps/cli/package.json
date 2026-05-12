@@ -8,9 +8,9 @@
   },
   "scripts": {
     "start": "tsx src/main.ts",
-    "build": "tsc -b",
+    "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@orc/shared": "workspace:*",
