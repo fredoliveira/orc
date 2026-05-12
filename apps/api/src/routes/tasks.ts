@@ -2,7 +2,13 @@ import { LaneId, TaskCreate, TaskId } from '@orc/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { DomainError, createTask, getTaskWithContext, requestTransition } from '../domain/tasks.js';
+import {
+  DomainError,
+  createTask,
+  getTaskWithContext,
+  requestTransition,
+  submitImplementation,
+} from '../domain/tasks.js';
 
 export const tasksRoutes = new Hono();
 
@@ -24,6 +30,30 @@ tasksRoutes.get('/:id', zValidator('param', z.object({ id: TaskId })), async (c)
   if (!result) return c.json({ error: 'task-not-found' }, 404);
   return c.json(result);
 });
+
+const ImplementationBody = z.object({
+  diff_ref: z.string().min(1),
+  summary: z.string(),
+  files_touched: z.array(z.string()).optional(),
+});
+
+tasksRoutes.post(
+  '/:id/implementations',
+  zValidator('param', z.object({ id: TaskId })),
+  zValidator('json', ImplementationBody),
+  async (c) => {
+    const { id } = c.req.valid('param');
+    try {
+      const task = await submitImplementation(id, c.req.valid('json'));
+      return c.json(task, 201);
+    } catch (err) {
+      if (err instanceof DomainError && err.code === 'task-not-found') {
+        return c.json({ error: err.code, message: err.message }, 404);
+      }
+      throw err;
+    }
+  },
+);
 
 const TransitionBody = z.object({ to_lane_id: LaneId });
 

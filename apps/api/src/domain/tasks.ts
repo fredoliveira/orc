@@ -1,7 +1,6 @@
 import {
+  type CheckEntry,
   type ComposedContext,
-  type Lane,
-  type Project,
   type Skill,
   type Task,
   type TaskArtifact,
@@ -12,8 +11,10 @@ import {
   evaluateTransition,
   newTaskId,
 } from '@orc/shared';
+import { type GuardrailRegistry, defaultRegistry } from '@orc/guardrails';
 import { eq, inArray } from 'drizzle-orm';
 import { getDb, schema } from '../db/client.js';
+import { evaluateCriteria } from './engine.js';
 import { toSkill, toTask } from './mappers.js';
 import { getLane, getProject, listLanesForProject } from './projects.js';
 
@@ -66,6 +67,51 @@ export const getTask = async (id: string): Promise<Task | null> => {
   return rows[0] ? toTask(rows[0]) : null;
 };
 
+export interface SubmitImplementationInput {
+  diff_ref: string;
+  summary: string;
+  files_touched?: string[];
+}
+
+/**
+ * Append an implementation attempt to the task artifact and flip
+ * `blocked` → `active` so the agent can retry the next transition.
+ * The attempt counter is monotonic and computed server-side; clients
+ * cannot skip or rewind it.
+ */
+export const submitImplementation = async (
+  taskId: string,
+  input: SubmitImplementationInput,
+): Promise<Task> => {
+  const db = getDb();
+  const task = await getTask(taskId);
+  if (!task) throw new DomainError('task-not-found', `Task ${taskId} not found.`);
+
+  const lastAttempt = task.artifact.implementations.at(-1)?.attempt ?? 0;
+  const submitted_at = new Date().toISOString();
+  const updatedArtifact: TaskArtifact = {
+    ...task.artifact,
+    implementations: [
+      ...task.artifact.implementations,
+      {
+        attempt: lastAttempt + 1,
+        submitted_at,
+        diff_ref: input.diff_ref,
+        summary: input.summary,
+        files_touched: input.files_touched ?? [],
+      },
+    ],
+  };
+
+  const [updated] = await db
+    .update(schema.tasks)
+    .set({ status: 'active', artifact: updatedArtifact, updated_at: submitted_at })
+    .where(eq(schema.tasks.id, taskId))
+    .returning();
+  if (!updated) throw new Error('failed to update task');
+  return toTask(updated);
+};
+
 export interface TaskWithContext {
   task: Task;
   composed_context: ComposedContext;
@@ -95,15 +141,35 @@ const loadSkills = async (ids: ReadonlyArray<string>): Promise<Skill[]> => {
   });
 };
 
+export interface TransitionOutcome {
+  task: Task;
+  decision: TransitionDecision;
+  /** Check entries appended by this transition attempt. */
+  ran_checks: CheckEntry[];
+  /** True when one or more checks failed and the task is now blocked. */
+  blocked: boolean;
+}
+
 /**
- * Append-only transition: never mutates an existing artifact entry,
- * only pushes a new transition record and updates the current_lane_id
- * + status fields.
+ * Append-only transition: runs criteria, never mutates existing
+ * artifact entries, and decides whether the task advances or sits
+ * blocked.
+ *
+ * On all checks pass:
+ *   current_lane_id = target, status = active, transition recorded.
+ *
+ * On any check fail (spec §4.3 — "PREVENTED an attempted transition"):
+ *   current_lane_id stays at source, status = blocked, the transition
+ *   entry carries blocked_by listing the failed guardrails. The agent
+ *   reads the artifact, addresses the failures, submits a new
+ *   implementation (which flips status active so retry can proceed),
+ *   and tries the transition again.
  */
 export const requestTransition = async (
   taskId: string,
   targetLaneId: string,
-): Promise<{ task: Task; decision: TransitionDecision }> => {
+  registry: GuardrailRegistry = defaultRegistry,
+): Promise<TransitionOutcome> => {
   const db = getDb();
   const task = await getTask(taskId);
   if (!task) throw new DomainError('task-not-found', `Task ${taskId} not found.`);
@@ -113,20 +179,56 @@ export const requestTransition = async (
   if (!decision.ok) {
     throw new DomainError('transition-rejected', decision.message, { reason: decision.reason });
   }
+  const { from: source, to: target } = decision;
+
+  const project = await getProject(task.project_id);
+  if (!project) throw new DomainError('project-not-found', `Project ${task.project_id} not found.`);
+
+  // Compose against the source lane — that is the frame the task is
+  // operating in right now. Splitting source/target composition for
+  // entry vs. exit checks is reasonable future work; deferred until a
+  // real LLM-judge check needs it (M4).
+  const skills = await loadSkills(source.skill_refs);
+  const composed = composeContext({ project, lane: source, skills, task });
+
+  const exitChecks = await evaluateCriteria({
+    criteria: source.exit_criteria,
+    laneId: source.id,
+    composedContext: composed.text,
+    artifact: task.artifact,
+    registry,
+  });
+  const entryChecks = await evaluateCriteria({
+    criteria: target.entry_criteria,
+    laneId: target.id,
+    composedContext: composed.text,
+    artifact: task.artifact,
+    registry,
+  });
+  const ran_checks = [...exitChecks, ...entryChecks];
+  const failed = ran_checks.filter((c) => c.result === 'fail');
+  const blocked = failed.length > 0;
 
   const at = new Date().toISOString();
   const updatedArtifact: TaskArtifact = {
     ...task.artifact,
+    checks: [...task.artifact.checks, ...ran_checks],
     transitions: [
       ...task.artifact.transitions,
-      { from: decision.from.id, to: decision.to.id, at },
+      {
+        from: source.id,
+        to: target.id,
+        at,
+        ...(blocked ? { blocked_by: failed.map((c) => c.guardrail) } : {}),
+      },
     ],
   };
 
   const [updated] = await db
     .update(schema.tasks)
     .set({
-      current_lane_id: decision.to.id,
+      current_lane_id: blocked ? source.id : target.id,
+      status: blocked ? 'blocked' : 'active',
       artifact: updatedArtifact,
       updated_at: at,
     })
@@ -134,5 +236,5 @@ export const requestTransition = async (
     .returning();
   if (!updated) throw new Error('failed to update task');
 
-  return { task: toTask(updated), decision };
+  return { task: toTask(updated), decision, ran_checks, blocked };
 };
