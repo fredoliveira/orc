@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { projectsRoutes } from './routes/projects.js';
+import { runsRoutes } from './routes/runs.js';
 import { tasksRoutes } from './routes/tasks.js';
 
 export const buildApp = () => {
@@ -12,6 +13,7 @@ export const buildApp = () => {
 
   app.route('/projects', projectsRoutes);
   app.route('/tasks', tasksRoutes);
+  app.route('/runs', runsRoutes);
 
   app.onError((err, c) => {
     console.error('unhandled error:', err);

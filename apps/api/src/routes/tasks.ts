@@ -2,6 +2,7 @@ import { LaneId, TaskCreate, TaskId } from '@orc/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { openRun } from '../domain/runs.js';
 import {
   DomainError,
   createTask,
@@ -29,6 +30,19 @@ tasksRoutes.get('/:id', zValidator('param', z.object({ id: TaskId })), async (c)
   const result = await getTaskWithContext(id);
   if (!result) return c.json({ error: 'task-not-found' }, 404);
   return c.json(result);
+});
+
+tasksRoutes.post('/:id/runs', zValidator('param', z.object({ id: TaskId })), async (c) => {
+  const { id } = c.req.valid('param');
+  try {
+    const result = await openRun(id);
+    return c.json(result, 201);
+  } catch (err) {
+    if (err instanceof DomainError && err.code === 'task-not-found') {
+      return c.json({ error: err.code, message: err.message }, 404);
+    }
+    throw err;
+  }
 });
 
 const ImplementationBody = z.object({

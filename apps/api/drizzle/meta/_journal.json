@@ -8,6 +8,13 @@
       "when": 1778625462311,
       "tag": "0000_left_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1778626984432,
+      "tag": "0001_petite_celestials",
+      "breakpoints": true
     }
   ]
 }

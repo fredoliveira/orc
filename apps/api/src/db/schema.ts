@@ -54,7 +54,30 @@ export const tasks = pgTable('tasks', {
   ...timestamps,
 });
 
+/**
+ * A frozen-context snapshot opened when an agent claims a task. Spec
+ * §3 — "context is locked at the start of each agent run." Reads
+ * under this id return identical bytes regardless of later edits to
+ * the underlying project / lane / skills.
+ */
+export const runs = pgTable('runs', {
+  id: text('id').primaryKey(),
+  task_id: text('task_id')
+    .notNull()
+    .references(() => tasks.id, { onDelete: 'cascade' }),
+  lane_id: text('lane_id')
+    .notNull()
+    .references(() => lanes.id),
+  composed_text: text('composed_text').notNull(),
+  composition_version: integer('composition_version').notNull(),
+  approx_token_count: integer('approx_token_count').notNull(),
+  created_at: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    .notNull()
+    .default(sql`now()`),
+});
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type LaneRow = typeof lanes.$inferSelect;
 export type SkillRow = typeof skills.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
+export type RunRow = typeof runs.$inferSelect;
