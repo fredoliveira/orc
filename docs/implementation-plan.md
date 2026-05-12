@@ -1,6 +1,6 @@
 # Orc — implementation plan
 
-Companion to [spec.md](spec.md). This document covers how to build the system the spec describes: stack choices and a sequenced set of milestones, each ending in a demonstrable slice.
+Companion to [orc-spec.md](orc-spec.md). This document covers how to build the system the spec describes: stack choices and a sequenced set of milestones, each ending in a demonstrable slice.
 
 ---
 
