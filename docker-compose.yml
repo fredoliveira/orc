@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: orc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orc
+      POSTGRES_PASSWORD: orc
+      POSTGRES_DB: orc
+    ports:
+      - "5432:5432"
+    volumes:
+      - orc-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orc -d orc"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+volumes:
+  orc-pgdata:

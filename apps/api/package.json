@@ -17,6 +17,7 @@
     "@hono/zod-validator": "^0.4.2",
     "@orc/guardrails": "workspace:*",
     "@orc/shared": "workspace:*",
+    "dotenv": "^16.4.7",
     "drizzle-orm": "^0.38.3",
     "hono": "^4.6.16",
     "postgres": "^3.4.5",
