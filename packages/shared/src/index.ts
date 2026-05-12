@@ -8,3 +8,4 @@ export * from './schemas/skill.js';
 export * from './schemas/lane.js';
 export * from './schemas/task.js';
 export * from './compose.js';
+export * from './transitions.js';
