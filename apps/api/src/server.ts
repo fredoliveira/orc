@@ -1,10 +1,9 @@
+import 'dotenv/config';
 import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
+import { buildApp } from './app.js';
 
-const app = new Hono();
-
-app.get('/health', (c) => c.json({ ok: true }));
-
+const app = buildApp();
 const port = Number(process.env.PORT ?? 3001);
+
 serve({ fetch: app.fetch, port });
 console.log(`orc-api listening on http://localhost:${port}`);
