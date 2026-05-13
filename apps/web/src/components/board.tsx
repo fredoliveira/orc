@@ -9,6 +9,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import { Settings } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Lane, Task } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
@@ -20,9 +21,10 @@ import { TaskCard } from './task-card.js';
 export interface BoardProps {
   projectId: string;
   onOpenTask: (id: string) => void;
+  onOpenLaneSettings: (laneId: string) => void;
 }
 
-export const Board = ({ projectId, onOpenTask }: BoardProps) => {
+export const Board = ({ projectId, onOpenTask, onOpenLaneSettings }: BoardProps) => {
   const projectQ = useProject(projectId);
   const tasksQ = useProjectTasks(projectId);
   const transition = useTransition(projectId);
@@ -99,6 +101,7 @@ export const Board = ({ projectId, onOpenTask }: BoardProps) => {
               onOpenTask={onOpenTask}
               isBacklog={lane.order === 0}
               onAddTask={() => setNewTaskOpen(true)}
+              onOpenSettings={() => onOpenLaneSettings(lane.id)}
               dropEligible={
                 activeLane !== null && lane.id !== activeLane.id && lane.order === activeLane.order + 1
               }
@@ -142,6 +145,7 @@ interface LaneColumnProps {
   onOpenTask: (id: string) => void;
   isBacklog: boolean;
   onAddTask: () => void;
+  onOpenSettings: () => void;
   dropEligible: boolean;
   dropIneligible: boolean;
 }
@@ -152,6 +156,7 @@ const LaneColumn = ({
   onOpenTask,
   isBacklog,
   onAddTask,
+  onOpenSettings,
   dropEligible,
   dropIneligible,
 }: LaneColumnProps) => {
@@ -177,15 +182,24 @@ const LaneColumn = ({
             {tasks.length}
           </span>
         </div>
-        {isBacklog && (
+        <div className="flex items-center gap-0.5">
+          {isBacklog && (
+            <button
+              onClick={onAddTask}
+              aria-label="Add task"
+              className="rounded-md p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+            >
+              <span className="text-base leading-none">+</span>
+            </button>
+          )}
           <button
-            onClick={onAddTask}
-            aria-label="Add task"
+            onClick={onOpenSettings}
+            aria-label="Lane settings"
             className="rounded-md p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
           >
-            <span className="text-base leading-none">+</span>
+            <Settings className="h-3 w-3" />
           </button>
-        )}
+        </div>
       </div>
       <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-2">
         {tasks.map((t) => (

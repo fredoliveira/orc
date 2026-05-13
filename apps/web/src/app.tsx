@@ -1,15 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/header.js';
 import { CreateProjectDialog } from './components/create-project-dialog.js';
 import { Board } from './components/board.js';
+import { LaneSettingsDialog } from './components/lane-settings-dialog.js';
+import { ProjectSettingsDialog } from './components/project-settings-dialog.js';
+import { SkillsDialog } from './components/skills-dialog.js';
 import { TaskDrawer } from './components/task-drawer.js';
-import { useProjects } from './lib/queries.js';
+import { useProject, useProjects } from './lib/queries.js';
 
 export const App = () => {
   const projects = useProjects();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [openLaneId, setOpenLaneId] = useState<string | null>(null);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+
+  const projectQ = useProject(selectedProjectId);
+  const openLane = useMemo(
+    () => projectQ.data?.lanes.find((l) => l.id === openLaneId) ?? null,
+    [projectQ.data, openLaneId],
+  );
 
   useEffect(() => {
     if (selectedProjectId) return;
@@ -24,10 +36,16 @@ export const App = () => {
         selectedProjectId={selectedProjectId}
         onSelect={setSelectedProjectId}
         onCreate={() => setCreateOpen(true)}
+        onOpenSettings={() => setProjectSettingsOpen(true)}
+        onOpenSkills={() => setSkillsOpen(true)}
       />
       <main className="flex-1 overflow-hidden">
         {selectedProjectId ? (
-          <Board projectId={selectedProjectId} onOpenTask={setOpenTaskId} />
+          <Board
+            projectId={selectedProjectId}
+            onOpenTask={setOpenTaskId}
+            onOpenLaneSettings={setOpenLaneId}
+          />
         ) : (
           <EmptyState onCreate={() => setCreateOpen(true)} />
         )}
@@ -40,6 +58,22 @@ export const App = () => {
           setCreateOpen(false);
         }}
       />
+      <ProjectSettingsDialog
+        project={projectQ.data?.project ?? null}
+        open={projectSettingsOpen}
+        onOpenChange={setProjectSettingsOpen}
+      />
+      <SkillsDialog open={skillsOpen} onOpenChange={setSkillsOpen} />
+      {selectedProjectId && (
+        <LaneSettingsDialog
+          projectId={selectedProjectId}
+          lane={openLane}
+          open={openLane !== null}
+          onOpenChange={(open) => {
+            if (!open) setOpenLaneId(null);
+          }}
+        />
+      )}
       <TaskDrawer
         taskId={openTaskId}
         projectId={selectedProjectId}

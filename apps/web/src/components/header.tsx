@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, Shield } from 'lucide-react';
+import { BookOpen, ChevronDown, Plus, Settings, Shield } from 'lucide-react';
 import { useState } from 'react';
 import type { Project } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
@@ -9,9 +9,18 @@ export interface HeaderProps {
   selectedProjectId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void;
+  onOpenSettings: () => void;
+  onOpenSkills: () => void;
 }
 
-export const Header = ({ projects, selectedProjectId, onSelect, onCreate }: HeaderProps) => {
+export const Header = ({
+  projects,
+  selectedProjectId,
+  onSelect,
+  onCreate,
+  onOpenSettings,
+  onOpenSkills,
+}: HeaderProps) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const selected = projects.find((p) => p.id === selectedProjectId);
 
@@ -55,8 +64,21 @@ export const Header = ({ projects, selectedProjectId, onSelect, onCreate }: Head
             </div>
           )}
         </div>
+        {selected && (
+          <button
+            onClick={onOpenSettings}
+            aria-label="Project settings"
+            className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onOpenSkills}>
+          <BookOpen className="h-3.5 w-3.5" />
+          <span>Skills</span>
+        </Button>
         <Button variant="subtle" size="sm" onClick={onCreate}>
           <Plus className="h-3.5 w-3.5" />
           <span>New project</span>

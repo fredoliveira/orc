@@ -6,7 +6,11 @@ export const keys = {
   project: (id: string) => ['projects', id] as const,
   projectTasks: (id: string) => ['projects', id, 'tasks'] as const,
   task: (id: string) => ['tasks', id] as const,
+  skills: () => ['skills'] as const,
 };
+
+export const useSkills = () =>
+  useQuery({ queryKey: keys.skills(), queryFn: api.listSkills });
 
 export const useProjects = () =>
   useQuery({ queryKey: keys.projects(), queryFn: api.listProjects });
@@ -60,6 +64,58 @@ export const useTransition = (projectId: string | null) => {
       if (projectId) qc.invalidateQueries({ queryKey: keys.projectTasks(projectId) });
       qc.invalidateQueries({ queryKey: keys.task(vars.taskId) });
     },
+  });
+};
+
+export const useUpdateProject = (projectId: string | null) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: Parameters<typeof api.updateProject>[1] & { id: string }) =>
+      api.updateProject(id, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.projects() });
+      if (projectId) qc.invalidateQueries({ queryKey: keys.project(projectId) });
+    },
+  });
+};
+
+export const useUpdateLane = (projectId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      laneId,
+      ...patch
+    }: Parameters<typeof api.updateLane>[2] & { laneId: string }) =>
+      api.updateLane(projectId, laneId, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.project(projectId) });
+      qc.invalidateQueries({ queryKey: keys.projectTasks(projectId) });
+    },
+  });
+};
+
+export const useCreateSkill = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.createSkill,
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.skills() }),
+  });
+};
+
+export const useUpdateSkill = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: Parameters<typeof api.updateSkill>[1] & { id: string }) =>
+      api.updateSkill(id, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.skills() }),
+  });
+};
+
+export const useDeleteSkill = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.deleteSkill,
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.skills() }),
   });
 };
 
