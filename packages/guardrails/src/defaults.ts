@@ -2,6 +2,7 @@ import { GuardrailRegistry } from './registry.js';
 import { externalCommand } from './checks/external-command.js';
 import { noDisallowedDeps } from './checks/no-disallowed-deps.js';
 import { noSecretsInDiff } from './checks/no-secrets-in-diff.js';
+import { summaryCompleteness } from './checks/summary-completeness.js';
 import { summaryPresent } from './checks/summary-present.js';
 import { testsPass } from './checks/tests-pass.js';
 
@@ -13,6 +14,7 @@ import { testsPass } from './checks/tests-pass.js';
 export const buildDefaultRegistry = (): GuardrailRegistry => {
   const r = new GuardrailRegistry();
   r.register('summary-present', summaryPresent);
+  r.register('summary-completeness', summaryCompleteness);
   r.register('no-secrets-in-diff', noSecretsInDiff);
   r.register('no-disallowed-deps', noDisallowedDeps);
   r.register('tests-pass', testsPass);

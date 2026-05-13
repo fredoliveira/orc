@@ -11,9 +11,11 @@
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "test:evals": "vitest run --passWithNoTests src/**/*.evals.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.88.0",
     "@orc/shared": "workspace:*",
     "zod": "^3.24.1"
   },
