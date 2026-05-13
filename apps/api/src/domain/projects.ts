@@ -59,6 +59,12 @@ export const getProject = async (id: string): Promise<Project | null> => {
   return rows[0] ? toProject(rows[0]) : null;
 };
 
+export const listProjects = async (): Promise<Project[]> => {
+  const db = getDb();
+  const rows = await db.select().from(schema.projects).orderBy(schema.projects.created_at);
+  return rows.map(toProject);
+};
+
 export const listLanesForProject = async (projectId: string): Promise<Lane[]> => {
   const db = getDb();
   const rows = await db

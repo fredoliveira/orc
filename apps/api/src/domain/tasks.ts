@@ -67,6 +67,16 @@ export const getTask = async (id: string): Promise<Task | null> => {
   return rows[0] ? toTask(rows[0]) : null;
 };
 
+export const listTasksForProject = async (projectId: string): Promise<Task[]> => {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(schema.tasks)
+    .where(eq(schema.tasks.project_id, projectId))
+    .orderBy(schema.tasks.created_at);
+  return rows.map(toTask);
+};
+
 export interface SubmitImplementationInput {
   diff_ref: string;
   summary: string;
