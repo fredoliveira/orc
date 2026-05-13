@@ -28,12 +28,21 @@ import type {
   Project,
   Task,
 } from '@orc/shared';
+import { config as loadEnv } from 'dotenv';
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { z } from 'zod';
+// The SDK's betaZodTool uses zod/v4 internally for JSON-schema
+// conversion (v3 schemas don't expose the shape it expects), so we
+// import schemas from the v4 subpath. The SDK's TS surface is still
+// typed against v3 though, so `inputSchema` values cast through
+// asInputSchema below — runtime is correct, types are silenced.
+import { z } from 'zod/v4';
+import type { ZodType } from 'zod';
+
+const asInputSchema = <T>(s: T) => s as unknown as ZodType;
 
 const execFileAsync = promisify(execFile);
 
@@ -41,7 +50,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // apps/agent/src → repo root → apps/api/sandbox/helloworld
-const SANDBOX = resolve(__dirname, '../../api/sandbox/helloworld');
+const REPO_ROOT = resolve(__dirname, '../../..');
+const SANDBOX = resolve(REPO_ROOT, 'apps/api/sandbox/helloworld');
+
+// Load secrets from the repo-root .env (gitignored) so contributors only
+// have to manage one credentials file. Won't override anything already
+// set in the environment.
+loadEnv({ path: resolve(REPO_ROOT, '.env') });
 
 const ORC = (process.env.ORC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 
@@ -96,9 +111,11 @@ const buildTools = (filesTouched: Set<string>) => {
     name: 'bash',
     description:
       'Run a shell command. The cwd is the workspace sandbox; relative paths resolve against it. Output is combined stdout+stderr, capped to 16KB.',
-    inputSchema: z.object({
-      command: z.string().describe('a bash one-liner; use && or ; to chain'),
-    }),
+    inputSchema: asInputSchema(
+      z.object({
+        command: z.string().describe('a bash one-liner; use && or ; to chain'),
+      }),
+    ),
     run: async ({ command }) => {
       log(`  [bash] ${command}`);
       try {
@@ -119,9 +136,11 @@ const buildTools = (filesTouched: Set<string>) => {
   const read = betaZodTool({
     name: 'read_file',
     description: 'Read a file from the workspace.',
-    inputSchema: z.object({
-      path: z.string().describe('path relative to the workspace root'),
-    }),
+    inputSchema: asInputSchema(
+      z.object({
+        path: z.string().describe('path relative to the workspace root'),
+      }),
+    ),
     run: async ({ path }) => {
       log(`  [read_file] ${path}`);
       try {
@@ -135,10 +154,12 @@ const buildTools = (filesTouched: Set<string>) => {
   const write = betaZodTool({
     name: 'write_file',
     description: 'Write a file to the workspace. Creates parent directories. Overwrites.',
-    inputSchema: z.object({
-      path: z.string().describe('path relative to the workspace root'),
-      content: z.string(),
-    }),
+    inputSchema: asInputSchema(
+      z.object({
+        path: z.string().describe('path relative to the workspace root'),
+        content: z.string(),
+      }),
+    ),
     run: async ({ path, content }) => {
       log(`  [write_file] ${path}  (${content.length} bytes)`);
       const full = insideSandbox(path);
@@ -159,7 +180,12 @@ You are an agent driving a task through Orc, a control plane for AI-native engin
 
 You have been handed one task. Below is the full composed context Orc gave you — project description, the lane you are operating in (with its skills, tools, and exit criteria), and the task itself.
 
-Your work happens in the workspace sandbox. Your tools (\`bash\`, \`read_file\`, \`write_file\`) execute against it. Paths are relative to the workspace root.
+Workspace and paths — important:
+- The composed context may name the workspace by its repo-relative path (e.g. \`apps/api/sandbox/helloworld/\`). That's where the workspace LIVES on the filesystem; you do not need to navigate there.
+- All three of your tools already execute with \`cwd\` set to the workspace root. So:
+  - \`bash\`: \`pwd\` is the workspace. Use \`ls\`, \`node hello.js\`, etc. — no need to \`cd\` anywhere.
+  - \`read_file\` / \`write_file\`: paths are relative to the workspace root. Use \`hello.js\`, \`subdir/foo.js\` — NOT \`apps/api/sandbox/helloworld/hello.js\`.
+- Lane exit checks run with the same \`cwd\`, so files you write at \`hello.js\` are exactly what the checks look at.
 
 Two rules:
 1. Read the composed context end-to-end before you start. The lane's exit criteria tell you what has to be true for the task to advance — produce evidence that satisfies them.
@@ -267,15 +293,20 @@ const main = async () => {
   } else {
     const { projects } = await orc.listProjects();
     for (const p of projects) {
+      const proj = await orc.getProject(p.id);
+      const doneLaneId = [...proj.lanes].sort((a, b) => a.order - b.order).at(-1)?.id;
       const { tasks } = await orc.listProjectTasks(p.id);
       for (const t of tasks) {
-        if (t.status === 'ready' || t.status === 'blocked') candidates.push(t);
+        // Pick up anything that isn't already shipped. ready/blocked are
+        // obvious; active in a non-Done lane means the task is in flight
+        // and presumably wants the agent to keep going.
+        if (t.current_lane_id !== doneLaneId) candidates.push(t);
       }
     }
   }
 
   if (candidates.length === 0) {
-    log('no ready or blocked tasks — nothing to do.');
+    log('no in-flight tasks — nothing to do.');
     return;
   }
 
