@@ -9,7 +9,7 @@ build/
 .DS_Store
 coverage/
 .vite/
-.pnpm-store/
+.bun/
 
 # Sandbox directories used by the seeded demo project — agents write
 # real files here for lane checks to run against. Reproduced by

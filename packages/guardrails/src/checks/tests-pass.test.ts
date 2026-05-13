@@ -1,5 +1,5 @@
 import { emptyArtifact, type TestsResult } from '@orc/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { testsPass } from './tests-pass.js';
 
 const baseInput = () => ({

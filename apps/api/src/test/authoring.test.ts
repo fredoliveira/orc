@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { buildApp } from '../app.js';
 import { closeDb } from '../db/client.js';
 

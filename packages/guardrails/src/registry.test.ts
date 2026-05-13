@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { GuardrailNotFoundError, GuardrailRegistry, buildDefaultRegistry } from './index.js';
 
 describe('GuardrailRegistry', () => {

@@ -1,5 +1,5 @@
 import { ARTIFACT_VERSION } from '@orc/shared';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { buildApp } from '../app.js';
 import { closeDb } from '../db/client.js';
 
@@ -21,7 +21,11 @@ const createProjectWithLanes = async (label: string) => {
     project: { id: string };
     lanes: { id: string; name: string; order: number }[];
   };
-  const byOrder = Object.fromEntries(body.lanes.map((l) => [l.order, l.id]));
+  const byOrder = (order: number): string => {
+    const lane = body.lanes.find((l) => l.order === order);
+    if (!lane) throw new Error(`no lane with order ${order}`);
+    return lane.id;
+  };
   return { projectId: body.project.id, byOrder };
 };
 
@@ -40,11 +44,11 @@ describe('task lifecycle via API', () => {
     const { projectId, byOrder } = await createProjectWithLanes('walk');
     const task = await createTask(projectId);
 
-    let r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[1] });
+    let r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(1) });
     expect(r.status).toBe(200);
 
     // skip-a-lane stays rejected by the state machine (M1 invariant)
-    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[3] });
+    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(3) });
     expect(r.status).toBe(422);
     expect(await r.json()).toMatchObject({
       error: 'transition-rejected',
@@ -59,13 +63,13 @@ describe('task lifecycle via API', () => {
     });
     expect(r.status).toBe(201);
 
-    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[2] });
+    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(2) });
     expect(r.status).toBe(200);
     let body = (await r.json()) as { blocked: boolean; ran_checks: { result: string }[] };
     expect(body.blocked).toBe(false);
     expect(body.ran_checks.every((c) => c.result === 'pass')).toBe(true);
 
-    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[3] });
+    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(3) });
     expect(r.status).toBe(200);
 
     const finalRes = await get(`/tasks/${task.id}`);
@@ -78,7 +82,7 @@ describe('task lifecycle via API', () => {
       composed_context: { text: string; approx_token_count: number; composition_version: number };
     };
     expect(final.task.status).toBe('active');
-    expect(final.task.current_lane_id).toBe(byOrder[3]);
+    expect(final.task.current_lane_id).toBe(byOrder(3));
     expect(final.task.artifact.transitions).toHaveLength(3);
     expect(final.task.artifact.artifact_version).toBe(ARTIFACT_VERSION);
     expect(final.composed_context.composition_version).toBe(1);
@@ -89,7 +93,7 @@ describe('task lifecycle via API', () => {
     const task = await createTask(projectId);
 
     // Move to implementation, submit an attempt with an empty summary
-    let r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[1] });
+    let r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(1) });
     expect(r.status).toBe(200);
 
     r = await post(`/tasks/${task.id}/implementations`, {
@@ -99,7 +103,7 @@ describe('task lifecycle via API', () => {
     expect(r.status).toBe(201);
 
     // Implementation → Review evaluates `summary-present`, which fails.
-    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[2] });
+    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(2) });
     expect(r.status).toBe(200);
     let body = (await r.json()) as {
       blocked: boolean;
@@ -108,7 +112,7 @@ describe('task lifecycle via API', () => {
     };
     expect(body.blocked).toBe(true);
     expect(body.task.status).toBe('blocked');
-    expect(body.task.current_lane_id).toBe(byOrder[1]); // stayed in source
+    expect(body.task.current_lane_id).toBe(byOrder(1)); // stayed in source
     const failed = body.ran_checks.find((c) => c.result === 'fail');
     expect(failed?.guardrail).toBe('summary-present');
     expect(failed?.details).toMatch(/empty summary/i);
@@ -122,11 +126,11 @@ describe('task lifecycle via API', () => {
     const afterSubmit = (await r.json()) as { status: string };
     expect(afterSubmit.status).toBe('active'); // submission unblocks
 
-    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder[2] });
+    r = await post(`/tasks/${task.id}/transition`, { to_lane_id: byOrder(2) });
     expect(r.status).toBe(200);
     body = (await r.json()) as typeof body;
     expect(body.blocked).toBe(false);
-    expect(body.task.current_lane_id).toBe(byOrder[2]);
+    expect(body.task.current_lane_id).toBe(byOrder(2));
 
     // Final shape: two transition entries (one failed, one successful)
     // and two check entries (one fail, one pass) for summary-present.

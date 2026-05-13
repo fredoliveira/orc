@@ -1,0 +1,6 @@
+# Bun config for @orc/api.
+#
+# Mirrors what vitest.config.ts used to do: load .env via the preloaded
+# setup file before any test imports the DB client.
+[test]
+preload = ["./src/test/setup.ts"]

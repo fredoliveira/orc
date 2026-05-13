@@ -1,5 +1,5 @@
 import { emptyArtifact } from '@orc/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { externalCommand } from './external-command.js';
 
 const baseInput = (config: Record<string, unknown>) => ({

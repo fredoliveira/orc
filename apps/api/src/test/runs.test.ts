@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { buildApp } from '../app.js';
 import { closeDb, getDb } from '../db/client.js';
 import { schema } from '../db/client.js';

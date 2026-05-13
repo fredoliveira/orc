@@ -1,5 +1,5 @@
 import { emptyArtifact } from '@orc/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { noDisallowedDeps } from './no-disallowed-deps.js';
 
 const baseInput = (disallowed: string[]) => ({

@@ -1,6 +1,6 @@
 import type { TaskArtifact } from '@orc/shared';
 import { emptyArtifact } from '@orc/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { summaryCompleteness } from './summary-completeness.js';
 
 // Skip the entire suite without an API key. CI without ANTHROPIC_API_KEY

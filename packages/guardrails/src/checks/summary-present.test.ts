@@ -1,5 +1,5 @@
 import { emptyArtifact } from '@orc/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { summaryPresent } from './summary-present.js';
 
 const LANE_ID = 'lan_00000000000000000000000000000001';

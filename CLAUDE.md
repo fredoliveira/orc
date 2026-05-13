@@ -23,7 +23,7 @@ Pure domain (composition, transitions, artifact shape) lives in `packages/shared
 ## Conventions
 
 - **Conventional commits, atomic.** One logical change per commit. `feat(api):`, `fix(agent):`, `chore(seed):`, etc.
-- **Tests colocated** as `*.test.ts` next to the file under test. LLM-judge evals are `*.evals.ts` so they don't run on `pnpm test` (cost). Run them via `pnpm --filter @orc/guardrails test:evals` with `ANTHROPIC_API_KEY` set.
+- **Tests colocated** as `*.test.ts` next to the file under test (run with `bun test`). LLM-judge evals are `*.evals.ts` so they don't run on `bun test` (cost) — Bun's runner only auto-discovers `*.test.*` / `*.spec.*`. Run evals via `bun run --filter @orc/guardrails test:evals` with `ANTHROPIC_API_KEY` set.
 - **No CLAUDE-attribution magic.** Commits get a `🤖 Generated with [Claude Code]` + `Co-Authored-By: Claude` trailer; nothing else.
 
 ## Gotchas
@@ -34,6 +34,7 @@ Pure domain (composition, transitions, artifact shape) lives in `packages/shared
 - **zod/v4 in `apps/agent`** — the Anthropic SDK's `betaZodTool` uses `zod/v4` at runtime but its TS types are still pinned to `zod` (v3). The driver imports from `zod/v4` and casts `inputSchema` through a small `asInputSchema` helper. Don't be tempted to "fix" the import.
 - **Append-only artifact.** Service-layer guarantee, not a DB trigger. Never mutate existing implementations / checks / transitions entries — always push new ones.
 - **`db:seed` wipes everything** via `TRUNCATE ... CASCADE`. Safe for the dev DB (port 5432, user `orc`); a footgun if `DATABASE_URL` ever points somewhere real.
+- **Bun runs TS directly.** No `tsx`, no `vitest`. Tests import from `bun:test`. `apps/api/bunfig.toml` preloads the dotenv setup file the same way the old `vitest.config.ts` did. `bun run --filter '<pkg>' <script>` is the workspace-aware runner.
 
 ## What to read when you're stuck
 
