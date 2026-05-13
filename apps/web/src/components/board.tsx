@@ -1,6 +1,18 @@
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
 import { useMemo, useState } from 'react';
 import type { Lane, Task } from '../lib/api.js';
-import { useCreateTask, useProject, useProjectTasks } from '../lib/queries.js';
+import { cn } from '../lib/cn.js';
+import { useCreateTask, useProject, useProjectTasks, useTransition } from '../lib/queries.js';
 import { Button } from './ui/button.js';
 import { Dialog } from './ui/dialog.js';
 import { TaskCard } from './task-card.js';
@@ -13,41 +25,113 @@ export interface BoardProps {
 export const Board = ({ projectId, onOpenTask }: BoardProps) => {
   const projectQ = useProject(projectId);
   const tasksQ = useProjectTasks(projectId);
+  const transition = useTransition(projectId);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
 
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  const tasks = tasksQ.data?.tasks ?? [];
   const tasksByLane = useMemo(() => {
     const map = new Map<string, Task[]>();
-    for (const t of tasksQ.data?.tasks ?? []) {
+    for (const t of tasks) {
       const arr = map.get(t.current_lane_id) ?? [];
       arr.push(t);
       map.set(t.current_lane_id, arr);
     }
     return map;
-  }, [tasksQ.data]);
+  }, [tasks]);
+
+  const activeTask = activeTaskId ? tasks.find((t) => t.id === activeTaskId) ?? null : null;
+  const lanes = projectQ.data?.lanes ?? [];
+  const activeLane = activeTask ? lanes.find((l) => l.id === activeTask.current_lane_id) ?? null : null;
+
+  const onDragStart = (e: DragStartEvent) => {
+    setActiveTaskId(String(e.active.id));
+    setLastError(null);
+  };
+
+  const onDragEnd = async (e: DragEndEvent) => {
+    const taskId = String(e.active.id);
+    setActiveTaskId(null);
+    const overId = e.over?.id ? String(e.over.id) : null;
+    if (!overId) return;
+
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const source = lanes.find((l) => l.id === task.current_lane_id);
+    const target = lanes.find((l) => l.id === overId);
+    if (!source || !target) return;
+    if (target.id === source.id) return;
+    if (target.order !== source.order + 1) {
+      setLastError(
+        `Only forward-by-one moves are allowed (v1). ${source.name} → ${target.name} is not adjacent.`,
+      );
+      return;
+    }
+    try {
+      const result = await transition.mutateAsync({ taskId, toLaneId: target.id });
+      if (result.blocked) {
+        const failed = result.ran_checks.filter((c) => c.result === 'fail');
+        setLastError(
+          `${task.title}: blocked by ${failed.map((c) => c.guardrail).join(', ')}.`,
+        );
+      }
+    } catch (err) {
+      setLastError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   if (!projectQ.data) {
     return <div className="p-6 text-sm text-[var(--color-muted)]">Loading…</div>;
   }
 
   return (
-    <div className="flex h-full">
-      <div className="flex h-full min-w-0 flex-1 gap-3 overflow-x-auto p-4">
-        {projectQ.data.lanes.map((lane) => (
-          <LaneColumn
-            key={lane.id}
-            lane={lane}
-            tasks={tasksByLane.get(lane.id) ?? []}
-            onOpenTask={onOpenTask}
-            isBacklog={lane.order === 0}
-            onAddTask={() => setNewTaskOpen(true)}
-          />
-        ))}
-      </div>
-      <CreateTaskDialog
-        projectId={projectId}
-        open={newTaskOpen}
-        onOpenChange={setNewTaskOpen}
-      />
+    <div className="flex h-full flex-col">
+      <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
+          {lanes.map((lane) => (
+            <LaneColumn
+              key={lane.id}
+              lane={lane}
+              tasks={tasksByLane.get(lane.id) ?? []}
+              onOpenTask={onOpenTask}
+              isBacklog={lane.order === 0}
+              onAddTask={() => setNewTaskOpen(true)}
+              dropEligible={
+                activeLane !== null && lane.id !== activeLane.id && lane.order === activeLane.order + 1
+              }
+              dropIneligible={
+                activeLane !== null && lane.id !== activeLane.id && lane.order !== activeLane.order + 1
+              }
+            />
+          ))}
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {activeTask ? (
+            <div className="w-72 cursor-grabbing opacity-95">
+              <TaskCard task={activeTask} />
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {lastError && (
+        <div className="border-t border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs text-red-300">
+          <div className="flex items-center justify-between gap-3">
+            <span className="line-clamp-1">{lastError}</span>
+            <button
+              onClick={() => setLastError(null)}
+              className="shrink-0 rounded px-2 py-0.5 text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+            >
+              dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      <CreateTaskDialog projectId={projectId} open={newTaskOpen} onOpenChange={setNewTaskOpen} />
     </div>
   );
 };
@@ -58,41 +142,80 @@ interface LaneColumnProps {
   onOpenTask: (id: string) => void;
   isBacklog: boolean;
   onAddTask: () => void;
+  dropEligible: boolean;
+  dropIneligible: boolean;
 }
 
-const LaneColumn = ({ lane, tasks, onOpenTask, isBacklog, onAddTask }: LaneColumnProps) => (
-  <div className="flex h-full w-72 shrink-0 flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-    <div className="flex items-center justify-between px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-          {lane.name}
-        </span>
-        <span className="rounded-full bg-[var(--color-surface-2)] px-1.5 text-[10px] tabular-nums text-[var(--color-muted)]">
-          {tasks.length}
-        </span>
-      </div>
-      {isBacklog && (
-        <button
-          onClick={onAddTask}
-          aria-label="Add task"
-          className="rounded-md p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
-        >
-          <span className="text-base leading-none">+</span>
-        </button>
+const LaneColumn = ({
+  lane,
+  tasks,
+  onOpenTask,
+  isBacklog,
+  onAddTask,
+  dropEligible,
+  dropIneligible,
+}: LaneColumnProps) => {
+  const { setNodeRef, isOver } = useDroppable({ id: lane.id });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'flex h-full w-72 shrink-0 flex-col rounded-lg border bg-[var(--color-surface)] transition-colors',
+        'border-[var(--color-border)]',
+        dropEligible && 'border-[var(--color-accent)] bg-[color-mix(in_oklch,var(--color-accent)_8%,var(--color-surface))]',
+        dropEligible && isOver && 'bg-[color-mix(in_oklch,var(--color-accent)_16%,var(--color-surface))]',
+        dropIneligible && 'opacity-50',
       )}
-    </div>
-    <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-2">
-      {tasks.map((t) => (
-        <TaskCard key={t.id} task={t} onClick={() => onOpenTask(t.id)} />
-      ))}
-      {tasks.length === 0 && (
-        <div className="rounded-md border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-[10px] uppercase tracking-wider text-[var(--color-muted)]">
-          Empty
+    >
+      <div className="flex items-center justify-between px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+            {lane.name}
+          </span>
+          <span className="rounded-full bg-[var(--color-surface-2)] px-1.5 text-[10px] tabular-nums text-[var(--color-muted)]">
+            {tasks.length}
+          </span>
         </div>
-      )}
+        {isBacklog && (
+          <button
+            onClick={onAddTask}
+            aria-label="Add task"
+            className="rounded-md p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+          >
+            <span className="text-base leading-none">+</span>
+          </button>
+        )}
+      </div>
+      <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-2">
+        {tasks.map((t) => (
+          <DraggableCard key={t.id} task={t} onOpen={() => onOpenTask(t.id)} />
+        ))}
+        {tasks.length === 0 && (
+          <div className="rounded-md border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-[10px] uppercase tracking-wider text-[var(--color-muted)]">
+            Empty
+          </div>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
+
+const DraggableCard = ({ task, onOpen }: { task: Task; onOpen: () => void }) => {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
+      className={cn(isDragging && 'opacity-30')}
+      {...listeners}
+      {...attributes}
+    >
+      <TaskCard task={task} onClick={onOpen} />
+    </div>
+  );
+};
 
 const CreateTaskDialog = ({
   projectId,
