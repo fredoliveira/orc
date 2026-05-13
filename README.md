@@ -32,10 +32,18 @@ Reseed any time to reset the database and sandbox to a known state.
 
 ## Run
 
-Three independent processes; start the ones you want:
+Three independent processes; start the ones you want.
+
+The common case — API + control tower in one terminal, with prefixed output and Ctrl-C propagating to both:
 
 ```sh
-bun run --filter @orc/api start          # HTTP API on :3001
+bun run dev                              # @orc/api on :3001 + @orc/web on :3000
+```
+
+Or individually:
+
+```sh
+bun run --filter @orc/api dev            # HTTP API on :3001 (with --watch)
 bun run --filter @orc/web dev            # control tower on :3000
 bun run --filter @orc/agent start        # autonomous agent driver (one-shot)
 ```
