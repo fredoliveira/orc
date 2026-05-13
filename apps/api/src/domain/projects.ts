@@ -5,6 +5,7 @@ import {
   type Lane,
   type Project,
   type ProjectCreate,
+  type ProjectUpdate,
   newLaneId,
   newProjectId,
 } from '@orc/shared';
@@ -84,4 +85,49 @@ export const getLane = async (id: string): Promise<Lane | null> => {
   const db = getDb();
   const rows = await db.select().from(schema.lanes).where(eq(schema.lanes.id, id)).limit(1);
   return rows[0] ? toLane(rows[0]) : null;
+};
+
+export const updateProject = async (
+  id: string,
+  patch: ProjectUpdate,
+): Promise<Project | null> => {
+  const db = getDb();
+  const fields: Partial<typeof schema.projects.$inferInsert> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.name !== undefined) fields.name = patch.name;
+  if (patch.context !== undefined) fields.context = patch.context;
+  if (patch.disallowed_deps !== undefined) fields.disallowed_deps = patch.disallowed_deps;
+  const [row] = await db
+    .update(schema.projects)
+    .set(fields)
+    .where(eq(schema.projects.id, id))
+    .returning();
+  return row ? toProject(row) : null;
+};
+
+export type LaneUpdate = Partial<{
+  name: string;
+  purpose: string;
+  entry_criteria: Lane['entry_criteria'];
+  exit_criteria: Lane['exit_criteria'];
+  skill_refs: string[];
+  tools: string[];
+}>;
+
+export const updateLane = async (id: string, patch: LaneUpdate): Promise<Lane | null> => {
+  const db = getDb();
+  const fields: Partial<typeof schema.lanes.$inferInsert> = {};
+  if (patch.name !== undefined) fields.name = patch.name;
+  if (patch.purpose !== undefined) fields.purpose = patch.purpose;
+  if (patch.entry_criteria !== undefined) fields.entry_criteria = [...patch.entry_criteria];
+  if (patch.exit_criteria !== undefined) fields.exit_criteria = [...patch.exit_criteria];
+  if (patch.skill_refs !== undefined) fields.skill_refs = patch.skill_refs;
+  if (patch.tools !== undefined) fields.tools = patch.tools;
+  const [row] = await db
+    .update(schema.lanes)
+    .set(fields)
+    .where(eq(schema.lanes.id, id))
+    .returning();
+  return row ? toLane(row) : null;
 };
