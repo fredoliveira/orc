@@ -1,4 +1,4 @@
-import { LaneId, TaskCreate, TaskId } from '@orc/shared';
+import { LaneId, TaskCreate, TaskId, TestsResult } from '@orc/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -49,6 +49,9 @@ const ImplementationBody = z.object({
   diff_ref: z.string().min(1),
   summary: z.string(),
   files_touched: z.array(z.string()).optional(),
+  diff_content: z.string().optional(),
+  deps_added: z.array(z.string()).optional(),
+  tests: TestsResult.optional(),
 });
 
 tasksRoutes.post(

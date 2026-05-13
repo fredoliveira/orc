@@ -81,6 +81,9 @@ export interface SubmitImplementationInput {
   diff_ref: string;
   summary: string;
   files_touched?: string[];
+  diff_content?: string;
+  deps_added?: string[];
+  tests?: { passed: boolean; total?: number; failed?: number; output?: string };
 }
 
 /**
@@ -109,6 +112,9 @@ export const submitImplementation = async (
         diff_ref: input.diff_ref,
         summary: input.summary,
         files_touched: input.files_touched ?? [],
+        ...(input.diff_content !== undefined ? { diff_content: input.diff_content } : {}),
+        ...(input.deps_added !== undefined ? { deps_added: input.deps_added } : {}),
+        ...(input.tests !== undefined ? { tests: input.tests } : {}),
       },
     ],
   };
