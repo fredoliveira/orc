@@ -7,6 +7,13 @@ Security-oriented orchestration for AI-native engineering. See [docs/orc-spec.md
 - [Bun](https://bun.sh) 1.1+ (runs TypeScript directly, replaces Node + pnpm + tsx + vitest in one binary).
 - Postgres reachable on `localhost:5432` with user `orc`, password `orc`, database `orc`. Either a local install (e.g. `brew services start postgresql@18` + `createuser -s orc` + `createdb -O orc orc` + set the password) or `docker compose up -d postgres` if you have Docker.
 - An `ANTHROPIC_API_KEY` in `.env` at the repo root — required by the agent driver and the `summary-completeness` guardrail. The file is gitignored.
+- A `DATABASE_URL` (and optional `PORT`) in `apps/api/.env` — copy from the example:
+
+  ```sh
+  cp apps/api/.env.example apps/api/.env
+  ```
+
+  The defaults match the local Postgres above. The file is gitignored.
 
 ## Install
 
