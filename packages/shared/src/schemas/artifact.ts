@@ -3,12 +3,29 @@ import { LaneId } from '../ids.js';
 
 export const ARTIFACT_VERSION = 1 as const;
 
+export const TestsResult = z.object({
+  passed: z.boolean(),
+  total: z.number().int().nonnegative().optional(),
+  failed: z.number().int().nonnegative().optional(),
+  output: z.string().optional(),
+});
+export type TestsResult = z.infer<typeof TestsResult>;
+
 export const ImplementationEntry = z.object({
   attempt: z.number().int().positive(),
   submitted_at: z.string().datetime(),
   diff_ref: z.string().min(1),
   summary: z.string(),
   files_touched: z.array(z.string()),
+  /**
+   * Optional fields the submitting agent populates so deterministic
+   * checks (`no-secrets-in-diff`, `no-disallowed-deps`, `tests-pass`)
+   * have something to read. Each is opt-in: if the agent omits it, the
+   * matching check reports "no evidence" rather than throwing.
+   */
+  diff_content: z.string().optional(),
+  deps_added: z.array(z.string()).optional(),
+  tests: TestsResult.optional(),
 });
 export type ImplementationEntry = z.infer<typeof ImplementationEntry>;
 

@@ -27,7 +27,12 @@ export const createProject = async (
   return db.transaction(async (tx) => {
     const [projectRow] = await tx
       .insert(schema.projects)
-      .values({ id: projectId, name: input.name, context: input.context })
+      .values({
+        id: projectId,
+        name: input.name,
+        context: input.context,
+        disallowed_deps: input.disallowed_deps,
+      })
       .returning();
     if (!projectRow) throw new Error('failed to insert project');
 

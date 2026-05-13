@@ -15,6 +15,13 @@
       "when": 1778626984432,
       "tag": "0001_petite_celestials",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1778659852888,
+      "tag": "0002_orange_emma_frost",
+      "breakpoints": true
     }
   ]
 }

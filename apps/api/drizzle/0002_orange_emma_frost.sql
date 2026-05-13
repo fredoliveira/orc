@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "disallowed_deps" jsonb DEFAULT '[]'::jsonb NOT NULL;

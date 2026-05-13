@@ -15,6 +15,7 @@ export const projects = pgTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   context: text('context').notNull().default(''),
+  disallowed_deps: jsonb('disallowed_deps').$type<string[]>().notNull().default([]),
   ...timestamps,
 });
 

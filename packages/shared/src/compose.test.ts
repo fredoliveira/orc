@@ -12,6 +12,7 @@ const PROJECT: Project = {
   id: 'prj_00000000000000000000000000000001',
   name: 'Admin dashboard',
   context: 'Internal admin tool for ops staff. Auth via SSO. Hosted on Fly.',
+  disallowed_deps: [],
   created_at: '2026-05-12T10:00:00.000Z',
   updated_at: '2026-05-12T10:00:00.000Z',
 };
