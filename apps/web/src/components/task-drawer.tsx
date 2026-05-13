@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, GitCommit, XCircle } from 'lucide-react';
 import type { Lane, Task } from '../lib/api.js';
 import { useProject, useTask } from '../lib/queries.js';
 import { cn } from '../lib/cn.js';
+import { SubmitAttemptForm } from './submit-attempt-form.js';
 import { Badge } from './ui/badge.js';
 import { Sheet } from './ui/sheet.js';
 
@@ -53,6 +54,7 @@ const DrawerBody = ({ task, lanes, composed }: DrawerBodyProps) => {
     <TabsPrimitive.Root defaultValue="activity" className="flex h-full flex-col">
       <TabsPrimitive.List className="flex shrink-0 gap-1 border-b border-[var(--color-border)] px-6 pt-2">
         <TabTrigger value="activity">Activity</TabTrigger>
+        <TabTrigger value="submit">Submit attempt</TabTrigger>
         <TabTrigger value="composed">Composed context</TabTrigger>
       </TabsPrimitive.List>
 
@@ -178,6 +180,10 @@ const DrawerBody = ({ task, lanes, composed }: DrawerBodyProps) => {
             </ol>
           )}
         </Section>
+      </TabsPrimitive.Content>
+
+      <TabsPrimitive.Content value="submit" className="flex-1 overflow-y-auto">
+        <SubmitAttemptForm task={task} projectLanes={lanes} />
       </TabsPrimitive.Content>
 
       <TabsPrimitive.Content
