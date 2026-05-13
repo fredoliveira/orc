@@ -24,11 +24,12 @@ bun install
 ## Database
 
 ```sh
-bun run --filter @orc/api db:migrate     # apply migrations
-bun run --filter @orc/api db:seed        # wipe + seed the Hello World demo
+bun run db:migrate                       # apply migrations
+bun run db:seed                          # wipe + seed the Hello World demo
 ```
 
 Reseed any time to reset the database and sandbox to a known state.
+(Both forward to the `@orc/api` workspace; `bun run --filter @orc/api db:seed` still works if you prefer being explicit.)
 
 ## Run
 

@@ -10,6 +10,8 @@
   },
   "scripts": {
     "dev": "bun run --filter '@orc/api' --filter '@orc/web' dev",
+    "db:migrate": "bun run --filter @orc/api db:migrate",
+    "db:seed": "bun run --filter @orc/api db:seed",
     "build": "bun run --filter '*' build",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun run --filter '*' test",
