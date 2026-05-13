@@ -10,3 +10,8 @@ build/
 coverage/
 .vite/
 .pnpm-store/
+
+# Sandbox directories used by the seeded demo project — agents write
+# real files here for lane checks to run against. Reproduced by
+# `pnpm --filter @orc/api db:seed`.
+apps/api/sandbox/

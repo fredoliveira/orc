@@ -1,4 +1,7 @@
 import 'dotenv/config';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { closeDb, getDb } from './client.js';
 import { createProject, listLanesForProject, updateLane } from '../domain/projects.js';
@@ -10,74 +13,132 @@ import {
 } from '../domain/tasks.js';
 
 /**
- * Wipe and reseed with a known demo state. Runs against the local API
- * database (`DATABASE_URL`). Idempotent — repeated runs produce the
- * same shape (timestamps differ; IDs are random).
+ * Wipe and reseed with a known demo state where tasks correspond to
+ * real files in a real workspace. Lane checks (specifically the
+ * `external-command` on Implementation exit) actually run against that
+ * workspace, so an agent — or you — has somewhere tangible to act and
+ * something tangible to verify.
  *
- * The demo project covers every interesting lane state so the control
- * tower has something meaningful to render the moment a contributor
- * spins it up:
- *   Backlog          — one fresh task
- *   Implementation   — one in-flight, one blocked on summary-present
- *   Review           — one through-the-loop and waiting for review
- *   Done             — one shipped
+ * The Implementation lane is configured to require:
+ *   - summary-present       (always)
+ *   - external-command      (runs `node hello.js | grep -q "Hello, world!"`)
+ *
+ * The seed pre-populates hello.js (so the "Write hello.js" task can
+ * legitimately be walked to Done) and intentionally leaves the second
+ * task blocked on an empty summary so the retry loop is exercisable
+ * the moment you open the board.
+ *
+ * Run with: pnpm --filter @orc/api db:seed
  */
 
-const PROJECT_CONTEXT = `
-Internal admin tool for ops staff. Auth via SSO; routes serve PII; backed by Postgres.
-All admin actions land in an audit log table that the security team reviews weekly.
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
-When working on this project:
-- prefer composable middleware over inline checks
-- every endpoint that mutates state must update the audit log
-- third-party dependencies are vetted; see disallowed_deps below before adding new ones
+// apps/api/sandbox/helloworld — relative to the api package's CWD as
+// `sandbox/helloworld`, which is what external-command uses below.
+const WORKSPACE = resolve(__dirname, '../../sandbox/helloworld');
+
+const PROJECT_CONTEXT = `
+Tiny Node.js project used to demo Orc end-to-end. The workspace lives at
+\`apps/api/sandbox/helloworld/\` (relative to this repo). Anyone — human or
+agent — completing a task on this project writes real files into that
+directory; lane checks execute shell commands against it.
+
+What you'll find:
+- \`hello.js\`     — entry point; should print "Hello, world!" when run
+- \`README.md\`    — short orientation
+- Anything else you add as tasks progress.
+
+Conventions for tasks here:
+- Implementation summaries should hit WHAT / WHY / IMPACT — the
+  Implementation lane's exit check looks for a non-empty summary.
+- The Implementation lane also runs \`node hello.js | grep -q "Hello,
+  world!"\` against the workspace before letting a task leave. If your
+  change accidentally breaks the hello-world output, the transition
+  will block.
 `.trim();
+
+const README_CONTENT = `# Hello World workspace
+
+This directory is the runtime sandbox for the seeded **Hello World** demo
+project. Files here are written by humans or agents working on tasks in
+the control tower; Orc's \`external-command\` check shells out against
+this directory to verify that the workspace is in a good state.
+
+The seed wrote:
+- \`hello.js\` (the result of the seeded "Write hello.js" task, which is
+  marked Done)
+- this \`README.md\`
+
+Try the demo:
+1. Open http://localhost:3000
+2. Click the **Add greet.js** task (it's blocked in Implementation)
+3. Open the **Submit attempt** tab; write a real summary; click
+   **Submit and try → review**
+4. summary-present passes; external-command runs \`node hello.js |
+   grep -q "Hello, world!"\` against this directory; both pass; the
+   task advances
+
+Break \`hello.js\` (change the string) and watch the next transition
+attempt block on the external-command check. The seed is reproducible —
+re-run \`pnpm --filter @orc/api db:seed\` any time.
+`;
+
+const HELLO_JS_CONTENT = `console.log('Hello, world!');
+`;
 
 const SUMMARY_SKILL = `
-# Writing a good implementation summary
+# Writing good implementation summaries
 
-Every implementation attempt's summary must address three sections so the next reader can act on it without re-reading the diff:
+Every implementation attempt's summary should cover three things so the next
+reader can act on it without re-reading the diff:
 
-- **WHAT** — what changed at the file/component/behavior level. Be specific. ("Added RBAC middleware to /admin routes and a roles table.")
-- **WHY** — the motivation. Reference the policy, incident, or constraint that demanded this change.
-- **IMPACT** — downstream effect. Who is affected, what breaks, what to watch for after deploy.
+- **WHAT** — what changed at the file/function level
+- **WHY** — the motivation; reference the task description or constraint
+- **IMPACT** — downstream effect; what to watch for after merge
 
-Avoid placeholder text ("TBD"), file-list-only summaries, and generic phrasings ("made the requested changes"). A reader who only sees this summary should be able to decide whether to deploy.
+Avoid placeholder text ("TBD"), file-list-only summaries, and generic
+phrasings ("made the requested changes").
 `.trim();
 
-const RBAC_SKILL = `
-# Writing safe RBAC code
+const WORKSPACE_SKILL = `
+# Working in this workspace
 
-Authorization is a separate concern from authentication. Authentication tells you who someone is; authorization tells you what they can do.
+The workspace lives at \`apps/api/sandbox/helloworld/\` relative to the repo
+root. You can read, create, and modify any file in it. The Implementation
+lane checks that:
+- \`hello.js\` exists and prints \`Hello, world!\` when invoked with \`node\`
 
-For this project:
-- attach the role lookup as middleware, not inside handlers
-- fail closed: when a role lookup errors, treat the user as having no role
-- log every denied request to the audit table with reason="rbac_denied"
-- never check role strings directly in handlers — use the role constants in app/auth/roles.ts
+If you change \`hello.js\`, keep that contract — or expect transitions out
+of Implementation to block until you restore it.
 `.trim();
 
 const main = async () => {
   const db = getDb();
 
-  console.log('clearing all data...');
-  // CASCADE on projects clears lanes / tasks / runs; skills are separate.
+  console.log('clearing database...');
   await db.execute(sql`TRUNCATE projects, skills RESTART IDENTITY CASCADE`);
+
+  console.log(`(re)creating workspace at ${WORKSPACE}`);
+  rmSync(WORKSPACE, { recursive: true, force: true });
+  mkdirSync(WORKSPACE, { recursive: true });
+  writeFileSync(`${WORKSPACE}/README.md`, README_CONTENT);
+  writeFileSync(`${WORKSPACE}/hello.js`, HELLO_JS_CONTENT);
 
   console.log('creating project + skills...');
   const { project } = await createProject({
-    name: 'Admin Console',
+    name: 'Hello World',
     context: PROJECT_CONTEXT,
-    disallowed_deps: ['libfoo@1.2.3', 'gpl-3.0'],
+    disallowed_deps: [],
   });
 
   const summarySkill = await createSkill({
-    name: 'how-to-write-good-summaries',
+    name: 'good-summaries',
     content: SUMMARY_SKILL,
   });
-  const rbacSkill = await createSkill({
-    name: 'how-to-write-safe-RBAC',
-    content: RBAC_SKILL,
+  const workspaceSkill = await createSkill({
+    name: 'this-workspace',
+    content: WORKSPACE_SKILL,
   });
 
   console.log('configuring lanes...');
@@ -87,102 +148,79 @@ const main = async () => {
   const review = byOrder[2]!;
 
   await updateLane(implementation.id, {
-    skill_refs: [rbacSkill.id, summarySkill.id],
-    tools: ['bash', 'read_file', 'write_file', 'search'],
+    skill_refs: [workspaceSkill.id, summarySkill.id],
+    tools: ['bash', 'read_file', 'write_file'],
+    exit_criteria: [
+      'summary-present',
+      {
+        guardrail: 'external-command',
+        config: {
+          command: "node hello.js | grep -q 'Hello, world!'",
+          cwd: 'sandbox/helloworld',
+        },
+      },
+    ],
   });
   await updateLane(review.id, {
     skill_refs: [summarySkill.id],
     tools: ['bash', 'read_file'],
   });
 
-  console.log('creating tasks...');
+  console.log('seeding tasks...');
 
-  // 1) Backlog — fresh, untouched
+  // 1) DONE — "Write hello.js". The workspace already has the file; we
+  //    walk this task through the full lifecycle, and both checks pass
+  //    against the real workspace as it does.
+  const writeHello = await createTask({
+    project_id: project.id,
+    title: 'Write hello.js — prints "Hello, world!"',
+    description:
+      'Create `apps/api/sandbox/helloworld/hello.js` so that `node hello.js` prints exactly `Hello, world!` on stdout.',
+  });
+  await requestTransition(writeHello.id, implementation.id);
+  await submitImplementation(writeHello.id, {
+    diff_ref: 'seed:hello-js-v1',
+    summary:
+      'WHAT: created hello.js with a single `console.log("Hello, world!")`. WHY: every other task in this project builds on a working hello-world entry point. IMPACT: `node hello.js` now prints the expected line; lane external-command check has a baseline to verify against.',
+    files_touched: ['hello.js'],
+  });
+  await requestTransition(writeHello.id, review.id);
+  await requestTransition(writeHello.id, byOrder[3]!.id);
+
+  // 2) IMPLEMENTATION, BLOCKED — "Add greet.js". Task was claimed and
+  //    an attempt submitted with an empty summary; the transition out
+  //    of Implementation blocked on summary-present. external-command
+  //    would still pass (hello.js is untouched), so the blocker is
+  //    only the missing summary — exactly the retry case the drawer's
+  //    Submit attempt tab is designed to resolve.
+  const greet = await createTask({
+    project_id: project.id,
+    title: 'Add greet.js — a `greet(name)` module used by hello.js',
+    description:
+      'Create `apps/api/sandbox/helloworld/greet.js` exporting `greet(name)` that returns `Hello, ${name}!`. Update hello.js to import greet and call `greet("world")` so the output is unchanged.',
+  });
+  await requestTransition(greet.id, implementation.id);
+  await submitImplementation(greet.id, {
+    diff_ref: 'seed:greet-attempt-1',
+    summary: '   ',
+    files_touched: ['greet.js', 'hello.js'],
+  });
+  await requestTransition(greet.id, review.id);
+
+  // 3) BACKLOG — fresh follow-up task, ready to claim
   await createTask({
     project_id: project.id,
-    title: 'Add CSV export to the reports endpoint',
+    title: 'Add hello.test.js — assert greet("world") returns "Hello, world!"',
     description:
-      'Customer support has asked for this in three QBRs. Endpoint should stream large reports without buffering.',
+      'Use `node:assert`. The test should run with `node hello.test.js` and exit 0 on success. Depends on greet.js existing.',
   });
-
-  // 2) Implementation, in flight (one good attempt, status active)
-  const inFlight = await createTask({
-    project_id: project.id,
-    title: 'Add audit log to /admin/users mutations',
-    description:
-      'All admin user changes must land in a separate audit log table. SOC2 audit row A.12.',
-  });
-  await requestTransition(inFlight.id, byOrder[1]!.id);
-  await submitImplementation(inFlight.id, {
-    diff_ref: 'gh:org/admin-console@a4f1b9c',
-    summary:
-      'WHAT: added admin_audit_log table; new before-mutate hook on /admin/users routes. WHY: SOC2 A.12 — PII changes must be traceable. IMPACT: callers unchanged; new retention worker runs nightly to enforce ≥ 1 year.',
-    files_touched: [
-      'app/middleware/audit.ts',
-      'db/migrations/0011_admin_audit_log.sql',
-      'app/admin/users.test.ts',
-    ],
-  });
-
-  // 3) Implementation, blocked — empty summary attempt; transition recorded with blocked_by
-  const blocked = await createTask({
-    project_id: project.id,
-    title: 'Rotate signing keys for session tokens',
-    description: 'Quarterly rotation. Coordinate with sessions team before flipping.',
-  });
-  await requestTransition(blocked.id, byOrder[1]!.id);
-  await submitImplementation(blocked.id, {
-    diff_ref: 'gh:org/admin-console@halfway',
-    summary: '   ',
-  });
-  await requestTransition(blocked.id, byOrder[2]!.id);
-
-  // 4) Review — fully through implementation, awaiting human review
-  const inReview = await createTask({
-    project_id: project.id,
-    title: 'Adopt CSRF middleware on POST handlers',
-    description:
-      'Pen-test report A.7 flagged CSRF tokens missing on /admin POST routes. Wire the middleware once at the router level.',
-  });
-  await requestTransition(inReview.id, byOrder[1]!.id);
-  await submitImplementation(inReview.id, {
-    diff_ref: 'gh:org/admin-console@b220e7a',
-    summary:
-      'WHAT: registered the csrf middleware at the admin router root; added token-issuing endpoint at /admin/csrf-token; updated all admin form templates to include the token. WHY: pen-test A.7. IMPACT: forms must include the token; non-form clients should fetch from /admin/csrf-token.',
-    files_touched: [
-      'app/admin/router.ts',
-      'app/admin/csrf-token.ts',
-      'app/views/admin/_form.ejs',
-    ],
-  });
-  await requestTransition(inReview.id, byOrder[2]!.id);
-
-  // 5) Done — completed task, illustrating cycle complete
-  const shipped = await createTask({
-    project_id: project.id,
-    title: 'Migrate /v1/users to paginated /v2/users',
-    description:
-      'v1 returns the full user list; on tenants with >100k users this times out. v2 cursor-paginates.',
-  });
-  await requestTransition(shipped.id, byOrder[1]!.id);
-  await submitImplementation(shipped.id, {
-    diff_ref: 'gh:org/admin-console@v2-users',
-    summary:
-      'WHAT: added /v2/users with cursor pagination ({data, next_cursor}). v1 keeps working but emits a Deprecation header. WHY: v1 timed out on large tenants. IMPACT: existing v1 clients are unaffected; new clients should use v2.',
-    files_touched: [
-      'app/api/v2/users.ts',
-      'app/api/v1/users.ts',
-      'docs/api/v2-migration.md',
-    ],
-  });
-  await requestTransition(shipped.id, byOrder[2]!.id);
-  await requestTransition(shipped.id, byOrder[3]!.id);
 
   await closeDb();
 
   console.log('');
-  console.log(`seeded — project: ${project.id} (${project.name})`);
-  console.log('open http://localhost:3000 to explore.');
+  console.log(`seeded — project: ${project.id} (Hello World)`);
+  console.log(`workspace: ${WORKSPACE}`);
+  console.log('open http://localhost:3000 — the "Add greet.js" task is blocked and ready to retry.');
 };
 
 main().catch((err) => {
