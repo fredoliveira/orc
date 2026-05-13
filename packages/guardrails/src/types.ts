@@ -1,5 +1,10 @@
 import type { CheckResult, TaskArtifact } from '@orc/shared';
 
+export interface ProjectFrame {
+  id: string;
+  disallowed_deps: ReadonlyArray<string>;
+}
+
 export interface GuardrailInput {
   /** The full composed context text. Used by LLM-judge checks. */
   composedContext: string;
@@ -13,6 +18,12 @@ export interface GuardrailInput {
    * artifact's `checks[].lane` field.
    */
   laneId: string;
+  /**
+   * Narrow projection of the project record so checks like
+   * `no-disallowed-deps` can read policy fields without parsing them
+   * back out of the rendered composed context.
+   */
+  project: ProjectFrame;
 }
 
 export interface GuardrailResult {

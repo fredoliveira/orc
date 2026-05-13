@@ -1,6 +1,6 @@
 import type { CheckEntry, CheckSpec, TaskArtifact } from '@orc/shared';
 import { normalizeCheckSpec } from '@orc/shared';
-import type { GuardrailRegistry } from '@orc/guardrails';
+import type { GuardrailRegistry, ProjectFrame } from '@orc/guardrails';
 
 export interface EvaluateCriteriaArgs {
   criteria: ReadonlyArray<CheckSpec>;
@@ -8,6 +8,7 @@ export interface EvaluateCriteriaArgs {
   composedContext: string;
   artifact: TaskArtifact;
   registry: GuardrailRegistry;
+  project: ProjectFrame;
 }
 
 /**
@@ -23,6 +24,7 @@ export const evaluateCriteria = async ({
   composedContext,
   artifact,
   registry,
+  project,
 }: EvaluateCriteriaArgs): Promise<CheckEntry[]> => {
   const entries: CheckEntry[] = [];
   for (const spec of criteria) {
@@ -30,7 +32,13 @@ export const evaluateCriteria = async ({
     const evaluated_at = new Date().toISOString();
     try {
       const impl = registry.get(guardrail);
-      const out = await impl({ composedContext, taskArtifact: artifact, config, laneId });
+      const out = await impl({
+        composedContext,
+        taskArtifact: artifact,
+        config,
+        laneId,
+        project,
+      });
       entries.push({
         guardrail,
         lane: laneId,

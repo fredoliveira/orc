@@ -1,5 +1,9 @@
 import { GuardrailRegistry } from './registry.js';
+import { externalCommand } from './checks/external-command.js';
+import { noDisallowedDeps } from './checks/no-disallowed-deps.js';
+import { noSecretsInDiff } from './checks/no-secrets-in-diff.js';
 import { summaryPresent } from './checks/summary-present.js';
+import { testsPass } from './checks/tests-pass.js';
 
 /**
  * Build a fresh registry pre-populated with every built-in check the
@@ -9,6 +13,10 @@ import { summaryPresent } from './checks/summary-present.js';
 export const buildDefaultRegistry = (): GuardrailRegistry => {
   const r = new GuardrailRegistry();
   r.register('summary-present', summaryPresent);
+  r.register('no-secrets-in-diff', noSecretsInDiff);
+  r.register('no-disallowed-deps', noDisallowedDeps);
+  r.register('tests-pass', testsPass);
+  r.register('external-command', externalCommand);
   return r;
 };
 

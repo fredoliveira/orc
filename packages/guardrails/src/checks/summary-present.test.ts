@@ -8,6 +8,7 @@ const baseInput = () => ({
   composedContext: '',
   taskArtifact: emptyArtifact(),
   laneId: LANE_ID,
+  project: { id: 'prj_00000000000000000000000000000002', disallowed_deps: [] },
 });
 
 const submit = (summary: string, attempt = 1) => ({

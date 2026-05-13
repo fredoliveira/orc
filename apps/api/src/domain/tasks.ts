@@ -201,12 +201,14 @@ export const requestTransition = async (
   const skills = await loadSkills(source.skill_refs);
   const composed = composeContext({ project, lane: source, skills, task });
 
+  const projectFrame = { id: project.id, disallowed_deps: project.disallowed_deps };
   const exitChecks = await evaluateCriteria({
     criteria: source.exit_criteria,
     laneId: source.id,
     composedContext: composed.text,
     artifact: task.artifact,
     registry,
+    project: projectFrame,
   });
   const entryChecks = await evaluateCriteria({
     criteria: target.entry_criteria,
@@ -214,6 +216,7 @@ export const requestTransition = async (
     composedContext: composed.text,
     artifact: task.artifact,
     registry,
+    project: projectFrame,
   });
   const ran_checks = [...exitChecks, ...entryChecks];
   const failed = ran_checks.filter((c) => c.result === 'fail');
