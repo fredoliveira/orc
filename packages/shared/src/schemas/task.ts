@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { LaneId, ProjectId, TaskId } from '../ids.js';
 import { TaskArtifact } from './artifact.js';
 
-export const TaskStatus = z.enum(['active', 'blocked']);
+/**
+ * Three states. `ready` is the default for a newly created task that
+ * has not yet been transitioned out of Backlog; nothing has tried to
+ * move it. `active` means at least one transition has succeeded — an
+ * agent (or a human acting as one) is treating this as in-flight
+ * work. `blocked` means the last transition attempt failed checks
+ * and the task cannot proceed without a new implementation attempt.
+ */
+export const TaskStatus = z.enum(['ready', 'active', 'blocked']);
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
 export const Task = z.object({

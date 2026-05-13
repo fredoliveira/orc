@@ -51,7 +51,7 @@ export const createTask = async (input: TaskCreate): Promise<Task> => {
       id,
       project_id: input.project_id,
       current_lane_id: backlog.id,
-      status: 'active',
+      status: 'ready',
       title: input.title,
       description: input.description,
       artifact: emptyArtifact(),

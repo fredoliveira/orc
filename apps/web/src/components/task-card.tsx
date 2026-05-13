@@ -24,12 +24,10 @@ export const TaskCard = ({ task, onClick }: TaskCardProps) => {
       )}
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          {task.status === 'blocked' ? (
+          {task.status === 'blocked' && (
             <Badge tone="blocked">
               <AlertCircle className="h-2.5 w-2.5" /> Blocked
             </Badge>
-          ) : (
-            <Badge tone="active">Active</Badge>
           )}
           {attempts > 0 && (
             <span className="inline-flex items-center gap-1 text-[10px] tabular-nums text-[var(--color-muted)]">

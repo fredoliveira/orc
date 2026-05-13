@@ -64,7 +64,8 @@ const DrawerBody = ({ task, lanes, composed }: DrawerBodyProps) => {
       >
         <Section label="Status">
           <div className="flex items-center gap-2">
-            {task.status === 'blocked' ? <Badge tone="blocked">Blocked</Badge> : <Badge tone="active">Active</Badge>}
+            {task.status === 'blocked' && <Badge tone="blocked">Blocked</Badge>}
+            {task.status === 'ready' && <Badge tone="neutral">Ready</Badge>}
             <span className="text-[var(--color-muted)]">
               in {laneById.get(task.current_lane_id)?.name ?? task.current_lane_id}
             </span>
